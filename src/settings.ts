@@ -1,5 +1,5 @@
-import { PluginSettingTab, type SettingDefinitionItem } from 'obsidian';
-import { sponsorsSettingItems } from './license/github-obsidian';
+import { PluginSettingTab, type SettingDefinitionItem, type Setting } from 'obsidian';
+import { sponsorsSettingItems, proNoticeKind, renderProValueCard } from './license/github-obsidian';
 import { PRO_UI } from './pro';
 import { cleanMapping, folderPath, type Profile } from './model';
 import type WordpressWxrImportPlugin from './main';
@@ -28,7 +28,7 @@ export class WordpressWxrImportSettingTab extends PluginSettingTab {
   return [
    { name: 'Import limits', desc: 'Use one UTF-8 WXR XML file up to 20 MiB and 10000 records. The import creates a new folder. Media remain links.' },
    { name: 'Saved profiles (Pro)', desc: `${this.plugin.settings.profiles.length} profiles on this device. Save or load a profile in the import window.` },
-   ...(this.plugin.pro ? sponsorsSettingItems(this.plugin.pro, PRO_UI) : []),
+   { name: 'Pro catalog value', visible: () => !this.plugin.pro || proNoticeKind(this.plugin.pro) === 'pitch', render: (setting: Setting) => { setting.settingEl.empty(); renderProValueCard(setting.settingEl, { pluginId: 'wordpress-wxr-import', surface: 'settings', detail: PRO_UI.proSummary }); } }, ...(this.plugin.pro ? sponsorsSettingItems(this.plugin.pro, PRO_UI) : []),
   ];
  }
 }
