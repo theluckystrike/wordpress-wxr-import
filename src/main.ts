@@ -13,11 +13,14 @@ export default class WordpressWxrImportPlugin extends Plugin {
  settings: WordpressWxrImportSettings = { profiles: [] };
  pro: SponsorsManager | null = null;
  private writing = false;
+ private unloaded = false;
  private modals = new Set<ImportModal>();
  async onload(): Promise<void> {
-   // First: "What's new" reads its state before the settings load (packages/hello). It does not wait.
-   setupHello(this, WHATS_NEW);
+  this.unloaded = false;
+  // First: "What's new" reads its state before the settings load (packages/hello). It does not wait.
+  setupHello(this, WHATS_NEW);
   await this.loadSettings();
+  if (this.unloaded) return;
   const pro = createGitHubSponsors(this.app, this.manifest.id, SPONSORS, this);
   pro.init(); this.pro = pro; bindPro(pro);
   const tab = new WordpressWxrImportSettingTab(this.app, this); this.addSettingTab(tab);
@@ -28,14 +31,24 @@ export default class WordpressWxrImportPlugin extends Plugin {
    this.openImport(true);
   } });
   this.app.workspace.onLayoutReady(() => {
-   void pro.refresh(); this.registerInterval(window.setInterval(() => void pro.refresh(), 6 * 60 * 60 * 1000));
+   if (this.unloaded) return;
+   void pro.refresh();
+   this.registerInterval(window.setInterval(() => {
+    if (!this.unloaded) void pro.refresh();
+   }, 6 * 60 * 60 * 1000));
   });
  }
  openImport(compare = false): ImportModal {
   const modal = new ImportModal(this, compare, () => this.modals.delete(modal));
   this.modals.add(modal); modal.open(); return modal;
  }
- onunload(): void { for (const modal of this.modals) modal.close(); this.modals.clear(); resetPro(); }
+ onunload(): void {
+  this.unloaded = true;
+  for (const modal of this.modals) modal.close();
+  this.modals.clear();
+  this.pro = null;
+  resetPro();
+ }
  async loadSettings(): Promise<void> { this.settings = normalizeSettings(await this.loadData() as Partial<WordpressWxrImportSettings> | null); }
  async saveProfile(profile: Profile): Promise<void> {
   if (!isPro()) throw new Error('Saved profiles need Pro.');

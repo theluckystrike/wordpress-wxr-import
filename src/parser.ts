@@ -10,8 +10,10 @@ export interface ParsedExport { records: RecordData[]; posts: number; pages: num
 
 /** Check the size and syntax before the browser parses the document. */
 function checkXml(xml: string): void {
+ if (typeof xml !== 'string' || !xml.trim()) throw new Error('Malformed XML: empty document.');
  if (new TextEncoder().encode(xml).length > MAX_BYTES) throw new Error('The file exceeds the 20 MiB limit.');
- if (/<!\s*(DOCTYPE|ENTITY)\b/i.test(xml)) throw new Error('DOCTYPE and entity declarations are not supported.');
+ const outsideCdata = xml.replace(/<!\[CDATA\[[\s\S]*?\]\]>|<!--[\s\S]*?-->/g, '');
+ if (/<!\s*(DOCTYPE|ENTITY)\b/i.test(outsideCdata)) throw new Error('DOCTYPE and entity declarations are not supported.');
  const stack: string[] = []; let roots = 0;
  const token = /<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<\?[\s\S]*?\?>|<\/?[A-Za-z_][\w:.-]*(?:\s+[A-Za-z_][\w:.-]*\s*=\s*(?:"[^"<]*"|'[^'<]*'))*\s*\/?>|[^<]+/gy;
  let offset = 0; let part: RegExpExecArray | null;
@@ -42,12 +44,13 @@ function child(el: Element, name: string, ns: string | null = null): Element[] {
 function text(el: Element, name: string, ns: string | null = null): string { return child(el, name, ns)[0]?.textContent ?? ''; }
 /** Drafts have a zero GMT date. Then use the local date of the same record. */
 function date(el: Element, name: string, ns: string): string {
- const gmt = text(el, `${name}_gmt`, ns); const local = text(el, name, ns);
- return gmt && !/^0000-00-00/.test(gmt.trim()) ? gmt : local || gmt;
+ const gmt = text(el, `${name}_gmt`, ns).trim(); const local = text(el, name, ns).trim();
+ return gmt && !/^0000-00-00/.test(gmt) ? gmt : local || gmt;
 }
 export function parseWxr(xml: string): ParsedExport {
- checkXml(xml);
- const doc = new DOMParser().parseFromString(xml, 'application/xml');
+ const clean = typeof xml === 'string' && xml.startsWith('\uFEFF') ? xml.slice(1) : xml;
+ checkXml(clean);
+ const doc = new DOMParser().parseFromString(clean, 'application/xml');
  if (doc.getElementsByTagName('parsererror').length || doc.documentElement?.localName !== 'rss') throw new Error('Malformed XML or missing RSS root.');
  const channel = child(doc.documentElement, 'channel');
  if (channel.length !== 1) throw new Error('The export must have one RSS channel.');

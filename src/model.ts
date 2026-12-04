@@ -7,12 +7,14 @@ export interface PlannedFile { path: string; content: string; times?: DataWriteO
 export interface Plan { folder: string; files: PlannedFile[]; parsed: ParsedExport; changes: { id: string; state: 'added' | 'changed' | 'removed' }[]; noteCount: number }
 export interface Snapshot { version: 1; records: RecordData[] }
 export function safeName(value: string): string {
+ if (typeof value !== 'string') return 'Post';
  const name = Array.from(value.normalize('NFC'), (c) => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127 ? '-' : c).join('').replace(/[\\/:*?"<>|#^[\]]/g, '-').trim().replace(/^[. ]+|[. ]+$/g, '');
  let bytes = 0; const stem = Array.from(name).filter((c) => { bytes += new TextEncoder().encode(c).length; return bytes <= 160; }).join('').replace(/[. ]+$/g, '') || 'Post';
  return /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(stem) ? `_${stem}` : stem;
 }
 export function folderPath(value: string): string {
- const path = normalizePath(value.trim());
+ if (typeof value !== 'string') throw new Error('Use a nonempty folder path with safe names and no dot segments.');
+ const path = normalizePath(value.trim().replace(/\\/g, '/'));
  if (!path || path.split('/').some((s) => s.startsWith('.') || safeName(s) !== s)) throw new Error('Use a nonempty folder path with safe names and no dot segments.');
  return path;
 }
@@ -28,6 +30,7 @@ export function cleanMapping(mapping: Profile['mapping']): Record<Field, string>
 function literal(value: string): string { return value.replace(/([\\`*_[\]<>#])/g, '\\$1').replace(/\r?\n/g, ' '); }
 /** Convert in an inert document. Media become links, so opening a note does not load them. */
 export function markdown(html: string): string {
+ if (typeof html !== 'string' || !html) return '';
  const doc = new DOMParser().parseFromString(html, 'text/html');
  for (const el of Array.from(doc.querySelectorAll('script,style,iframe,object,embed,link,meta,form'))) el.remove();
  for (const el of Array.from(doc.querySelectorAll('img,video,audio,source'))) {
@@ -62,15 +65,30 @@ export function noteText(record: RecordData, mapping: Profile['mapping'] = {}): 
  return lines.join('\n').trimEnd() + '\n';
 }
 function timestamp(date: string): number | undefined {
- if (!/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(date) || date.startsWith('0000')) return undefined;
- const n = Date.parse(date.replace(' ', 'T') + 'Z'); return Number.isFinite(n) ? n : undefined;
+ const clean = typeof date === 'string' ? date.trim() : '';
+ const match = /^(\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d):(\d\d)$/.exec(clean);
+ if (!match || clean.startsWith('0000')) return undefined;
+ const n = Date.parse(clean.replace(' ', 'T') + 'Z');
+ if (!Number.isFinite(n)) return undefined;
+ const d = new Date(n);
+ if (d.getUTCFullYear() !== Number(match[1]) || d.getUTCMonth() + 1 !== Number(match[2]) || d.getUTCDate() !== Number(match[3])) return undefined;
+ return n;
 }
 export function readSnapshot(value: string): Snapshot {
- const data = JSON.parse(value) as Snapshot;
+ if (typeof value !== 'string' || !value.trim()) throw new Error('The baseline snapshot is not valid JSON.');
+ let data: Snapshot;
+ try { data = JSON.parse(value.startsWith('\uFEFF') ? value.slice(1) : value) as Snapshot; }
+ catch { throw new Error('The baseline snapshot is not valid JSON.'); }
  if (data?.version !== 1 || !Array.isArray(data.records) || data.records.length > 10000) throw new Error('The baseline snapshot is not supported.');
  const ids = new Set<string>();
  for (const r of data.records) {
-  if (!r || !/^\d+$/.test(r.id) || ids.has(r.id) || !['post','page'].includes(r.type) || !['title','created','modified','author','status','html'].every((k) => typeof (r as unknown as Record<string, unknown>)[k] === 'string') || !Array.isArray(r.tags) || !Array.isArray(r.categories) || !Array.isArray(r.comments)) throw new Error('The baseline snapshot has an invalid record.');
+  if (
+   !r || typeof r !== 'object' || !/^\d+$/.test(r.id) || ids.has(r.id) || !['post','page'].includes(r.type) ||
+   !['title','created','modified','author','status','html'].every((k) => typeof (r as unknown as Record<string, unknown>)[k] === 'string') ||
+   !Array.isArray(r.tags) || !r.tags.every((t) => typeof t === 'string') ||
+   !Array.isArray(r.categories) || !r.categories.every((c) => typeof c === 'string') ||
+   !Array.isArray(r.comments) || !r.comments.every((c) => c && typeof c === 'object' && typeof c.author === 'string' && typeof c.date === 'string' && typeof c.html === 'string')
+  ) throw new Error('The baseline snapshot has an invalid record.');
   ids.add(r.id);
  }
  return data;
