@@ -28,7 +28,24 @@ export class WordpressWxrImportSettingTab extends PluginSettingTab {
   return [
    { name: 'Import limits', desc: 'Use one UTF-8 WXR XML file up to 20 MiB and 10000 records. The import creates a new folder. Media remain links.' },
    { name: 'Saved profiles (Pro)', desc: `${this.plugin.settings.profiles.length} profiles on this device. Save or load a profile in the import window.` },
-   { name: 'Pro catalog value', visible: () => !this.plugin.pro || proNoticeKind(this.plugin.pro) === 'pitch', render: (setting: Setting) => { setting.settingEl.empty(); renderProValueCard(setting.settingEl, { pluginId: 'wordpress-wxr-import', surface: 'settings', detail: PRO_UI.proSummary }); } }, ...(this.plugin.pro ? sponsorsSettingItems(this.plugin.pro, PRO_UI) : []),
+   {
+    name: 'Pro catalog value',
+    visible: () => !this.plugin.pro || proNoticeKind(this.plugin.pro) === 'pitch',
+    render: (setting: Setting) => {
+     setting.settingEl.empty();
+     renderProValueCard(setting.settingEl, {
+      pluginId: 'wordpress-wxr-import',
+      surface: 'settings',
+      detail: PRO_UI.proSummary,
+      proFeatures: [
+       'Save up to 30 reusable destination folder and custom frontmatter field mapping profiles.',
+       'Compare a later WordPress export against an earlier snapshot to spot added, changed, and removed IDs.',
+       'Generate a separate review folder for new and updated posts without touching earlier imported notes.',
+      ],
+     });
+    },
+   },
+   ...(this.plugin.pro ? sponsorsSettingItems(this.plugin.pro, PRO_UI) : []),
   ];
  }
 }
